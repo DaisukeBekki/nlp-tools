@@ -115,7 +115,7 @@ printJumanData (Err msg text) = do
 -- | Jumanの分析行をパーズし、JumanData形式に変換する。
 jumanParser :: T.Text -> JumanData
 jumanParser text = 
-  case parse jumanLine "" text of
+  case parse (jumanLine <* eof) "" text of
     Left e -> Err (show e) text
     Right t -> t
 
@@ -139,6 +139,10 @@ eos = do
 nonSep :: Parser T.Text
 nonSep = T.pack <$> (many1 $ noneOf " ")
 
+-- | 行末までの残り（空白を含む）
+restOfLine :: Parser T.Text
+restOfLine = T.pack <$> many (noneOf "\r\n")
+
 -- | *
 asterisk :: Parser T.Text
 asterisk = T.singleton <$> char '*'
@@ -148,6 +152,7 @@ number :: Parser Int
 number = read <$> (many1 digit)
 
 -- | 入力形態素 読み 原型 品詞 品詞ID 品詞細分類 細分類ID 活用型 活用型ID 活用形 活用形ID その他の情報
+-- | その他の情報は無いことがある（KWJA の数詞の行など）。あれば行末までの全部（空白を含む）
 jumanWord :: Parser JumanData
 jumanWord = do
   nyuryoku <- nonSep
@@ -171,8 +176,7 @@ jumanWord = do
   katuyokei <- asterisk <|> nonSep
   sep
   katuyokeiID <- number
-  sep
-  sonota <- nonSep
+  sonota <- option T.empty (sep >> restOfLine) -- absent in some lines (e.g. KWJA's numerals)
   return $ JumanWord nyuryoku yomi genkei hinsi hinsiID hinsiSaibunrui saibunruiID katuyogata katuyogataID katuyokei katuyokeiID sonota
 
 altWord :: Parser JumanData
@@ -200,8 +204,7 @@ altWord = do
   katuyokei <- asterisk <|> nonSep
   sep
   katuyokeiID <- number
-  sep
-  sonota <- nonSep
+  sonota <- option T.empty (sep >> restOfLine) -- absent in some lines (e.g. KWJA's numerals)
   return $ AltWord nyuryoku yomi genkei hinsi hinsiID hinsiSaibunrui saibunruiID katuyogata katuyogataID katuyokei katuyokeiID sonota
 
 -- | テキストを受け取り、jumanで語に区切ったのち、動詞・名詞・形容詞・副詞のみ返す。this will be deprecated.
